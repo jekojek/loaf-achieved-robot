@@ -1,0 +1,37 @@
+// Loaf Achieved — writes the entry image to /output/entry.png.
+// Node 22, standard library only, no network, no arguments.
+// The picture is pre-rendered and committed as entry.png beside this file;
+// this program validates it against the gate and copies it byte-for-byte,
+// so every run produces identical output.
+import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const source = join(here, "entry.png");
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const target = join(outDir, "entry.png");
+
+const bytes = readFileSync(source);
+const size = statSync(source).size;
+
+// Gate: whole PNG, 1024x1024, at most 1 MiB (1,048,576 bytes).
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+if (bytes.length < 33 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
+  throw new Error("entry.png is not a PNG");
+}
+const width = bytes.readUInt32BE(16);
+const height = bytes.readUInt32BE(20);
+if (width !== 1024 || height !== 1024) {
+  throw new Error(`entry.png is ${width}x${height}, gate requires 1024x1024`);
+}
+if (size > 1_048_576) {
+  throw new Error(`entry.png is ${size} bytes, gate allows at most 1048576`);
+}
+
+mkdirSync(outDir, { recursive: true });
+copyFileSync(source, target);
+
+const sha256 = createHash("sha256").update(bytes).digest("hex");
+console.log(`wrote ${target}: ${width}x${height} PNG, ${size} bytes, sha256 ${sha256}`);
